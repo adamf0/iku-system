@@ -59,7 +59,7 @@ class ProcessGdriveFolderJob implements ShouldQueue
             try {
                 $firstUrl = null;
                 foreach ($twList as $tw) {
-                    $url = $driveService->getOrCreateUnitFolderUrl($yr, $tw, $uId, $indId);
+                    $url = $driveService->getOrCreateUnitFolderUrl($yr, $tw, $uId, $indId); //[pr] belum menambahkan jenjang pada folder. misal: manajement, ada s1 s2 saat ini harus create folder s1 s2 untu memisahkan. di awal januari harus betul
                     if ($url && !$firstUrl) {
                         $firstUrl = $url;
                     }

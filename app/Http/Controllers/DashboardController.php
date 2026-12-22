@@ -901,11 +901,13 @@ class DashboardController extends Controller
             $persentaseRealisasiTrim = count($unitRealPctsTrim) > 0 ? min(100, round(array_sum($unitRealPctsTrim) / count($unitRealPctsTrim), 1)) : 0;
 
             $stat = $simakStats ? $simakStats->get($u->id) : null;
+            $unitJenjang = strtolower($u->type ?? '') === 'prodi' ? $this->getUnitJenjang($u) : null;
 
             $capaianPerUnitReal[] = [
                 'id' => $u->id,
                 'nama_unit' => $u->nama_fak_prod_unit,
                 'type' => strtoupper($u->type),
+                'jenjang' => $unitJenjang,
                 'capaian_diajukan' => $persentaseDiajukan,
                 'capaian_realisasi' => $persentaseRealisasiReal,
                 'capaian' => $persentaseRealisasiReal,
@@ -919,6 +921,7 @@ class DashboardController extends Controller
                 'id' => $u->id,
                 'nama_unit' => $u->nama_fak_prod_unit,
                 'type' => strtoupper($u->type),
+                'jenjang' => $unitJenjang,
                 'capaian_diajukan' => $persentaseDiajukan,
                 'capaian_realisasi' => $persentaseRealisasiTrim,
                 'capaian' => $persentaseRealisasiTrim,
@@ -1974,11 +1977,13 @@ class DashboardController extends Controller
             }
 
             $stat = $simakStats->get($u->id);
+            $unitJenjang = strtolower($u->type ?? '') === 'prodi' ? $this->getUnitJenjang($u) : null;
 
             $capaianPerUnitReal[] = [
                 'id' => $u->id,
                 'nama_unit' => $u->nama_fak_prod_unit,
                 'type' => strtoupper($u->type),
+                'jenjang' => $unitJenjang,
                 'capaian_diajukan' => $persentaseDiajukan,
                 'capaian_realisasi' => $persentaseRealisasiReal,
                 'capaian' => $persentaseRealisasiReal,
@@ -1993,6 +1998,7 @@ class DashboardController extends Controller
                 'id' => $u->id,
                 'nama_unit' => $u->nama_fak_prod_unit,
                 'type' => strtoupper($u->type),
+                'jenjang' => $unitJenjang,
                 'capaian_diajukan' => $persentaseDiajukan,
                 'capaian_realisasi' => $persentaseRealisasiTrim,
                 'capaian' => $persentaseRealisasiTrim,

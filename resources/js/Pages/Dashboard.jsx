@@ -3,7 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import SearchableSelect from '@/Components/SearchableSelect';
 import axios from 'axios';
-import { buildGroupedUnitOptions, formatUnitTargetName } from '@/Utils/unitHelper';
+import { buildGroupedUnitOptions, formatJenjang, formatUnitTargetName } from '@/Utils/unitHelper';
 
 export const TW_PERIOD_LABELS = {
     TW1: 'Januari - Maret',
@@ -396,9 +396,21 @@ function CapaianSemuaUnitBarChart({ data, selectedTw = 'TW1', selectedTahun = '2
     const medCount = currentTypeData.filter(u => (Number(u.capaian_realisasi ?? u.capaian) || 0) >= 50 && (Number(u.capaian_realisasi ?? u.capaian) || 0) < 80).length;
     const lowCount = currentTypeData.filter(u => (Number(u.capaian_realisasi ?? u.capaian) || 0) < 50).length;
 
+    const getDisplayUnitName = (unit) => {
+        const nama = (unit?.nama_unit || '').trim();
+        if ((unit?.type || '').toUpperCase() !== 'PRODI') return nama || '-';
+        const jenjang = (formatJenjang(unit.jenjang || unit.kode_jenjang) || String(unit.jenjang || '').trim()).toUpperCase();
+        if (!jenjang) return nama || '-';
+        const cleanNama = nama.replace(new RegExp(`^${jenjang}(?:\\s*[-_–—]\\s*|\\s+)`, 'i'), '');
+        return `${jenjang} - ${cleanNama || nama}`;
+    };
+
     // Filter & Sort logic
     let filteredData = currentTypeData.filter(unit => {
-        const matchSearch = (unit.nama_unit || '').toLowerCase().includes(searchQuery.toLowerCase());
+        const query = searchQuery.toLowerCase();
+        const displayName = getDisplayUnitName(unit).toLowerCase();
+        const rawName = (unit.nama_unit || '').toLowerCase();
+        const matchSearch = displayName.includes(query) || rawName.includes(query);
         
         let matchStatus = true;
         const real = Number(unit.capaian_realisasi ?? unit.capaian) || 0;
@@ -419,7 +431,10 @@ function CapaianSemuaUnitBarChart({ data, selectedTw = 'TW1', selectedTahun = '2
         if (sortBy === 'REALISASI_ASC' || sortBy === 'CAPAIAN_ASC') return realA - realB;
         if (sortBy === 'DIAJUKAN_DESC') return diajukanB - diajukanA;
         if (sortBy === 'DIAJUKAN_ASC') return diajukanA - diajukanB;
-        if (sortBy === 'NAME_ASC') return (a.nama_unit || '').localeCompare(b.nama_unit || '');
+        if (sortBy === 'NAME_ASC') {
+            return (a.nama_unit || '').localeCompare(b.nama_unit || '')
+                || (a.jenjang || '').localeCompare(b.jenjang || '');
+        }
         return 0;
     });
 
@@ -440,7 +455,7 @@ function CapaianSemuaUnitBarChart({ data, selectedTw = 'TW1', selectedTahun = '2
 
             return {
                 no: index + 1,
-                nama_unit: u.nama_unit || '-',
+                nama_unit: getDisplayUnitName(u),
                 type: u.type || '-',
                 triwulan: selectedTw || 'TW1',
                 data_diajukan: u.total_laporan || 0,
@@ -700,11 +715,13 @@ function CapaianSemuaUnitBarChart({ data, selectedTw = 'TW1', selectedTahun = '2
                         const styleDiajukan = getProgressStyles(pctDiajukan);
                         const styleRealisasi = getProgressStyles(pctRealisasi);
 
+                        const displayName = getDisplayUnitName(unit);
+
                         return (
                             <div key={unit.id} className="bg-[#f9f9ff] border border-[#c0c6d6]/25 rounded-2xl p-4 space-y-3.5 hover:shadow-md transition-all">
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0 flex-1">
-                                        <h4 className="text-xs font-extrabold text-[#181c23] truncate" title={unit.nama_unit}>{unit.nama_unit}</h4>
+                                        <h4 className="text-xs font-extrabold text-[#181c23] truncate" title={displayName}>{displayName}</h4>
                                         <span className="text-[9px] font-bold text-[#717785] uppercase tracking-wider">{unit.type}</span>
                                     </div>
                                     <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase flex-shrink-0 ${styleRealisasi.badgeColor}`}>
@@ -770,13 +787,15 @@ function CapaianSemuaUnitBarChart({ data, selectedTw = 'TW1', selectedTahun = '2
                         const styleDiajukan = getProgressStyles(pctDiajukan);
                         const styleRealisasi = getProgressStyles(pctRealisasi);
 
+                        const displayName = getDisplayUnitName(unit);
+
                         return (
                             <div key={unit.id} className="p-3.5 flex items-center gap-4 hover:bg-white transition-colors">
                                 <span className="w-6 text-center text-xs font-black text-[#717785]">#{idx + 1}</span>
                                 <div className="min-w-0 flex-1 space-y-2">
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <h4 className="text-xs font-bold text-[#181c23] truncate">{unit.nama_unit}</h4>
+                                            <h4 className="text-xs font-bold text-[#181c23] truncate" title={displayName}>{displayName}</h4>
                                             <span className="text-[9px] font-bold text-[#717785] bg-[#ebedf8] px-2 py-0.5 rounded uppercase flex-shrink-0">{unit.type}</span>
                                         </div>
                                         <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${styleRealisasi.badgeColor}`}>

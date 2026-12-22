@@ -34,6 +34,50 @@ class SyncSimakIku1Command extends Command
         $driveService = new GoogleDriveService();
         $syncedCount = 0;
 
+        // Ambil langsung indikator IKU 1 dan Sub IKU 1.* dari master_indikator (tidak ada penugasan di penugasan_target)
+        $iku1Indicators = DB::table('master_indikator')
+            ->select('id', 'iku as nama')
+            ->where(function ($q) {
+                $q->where('iku', 'IKU 1')
+                  ->orWhere('iku', 'LIKE', 'IKU 1 -%')
+                  ->orWhere('iku', 'LIKE', 'Sub IKU 1%')
+                  ->orWhere('id', 1);
+            })
+            ->orderBy('id', 'asc')
+            ->get();
+
+        if ($iku1Indicators->isEmpty()) {
+            $this->line('Tidak ada master indikator IKU 1.');
+            return;
+        }
+
+        // Filter kolom kalkulasi view (type) di PHP agar aman dari collation mismatch MariaDB
+        $activeProdis = DB::table('sijamu_fakultas_unit as s')
+            ->join('v_fakultas_unit as v', 's.id', '=', 'v.id')
+            ->where(function ($w) {
+                $w->whereNull('s.is_active')->orWhere('s.is_active', 1);
+            })
+            ->where(function ($w) {
+                $w->whereNull('s.standalone')->orWhere('s.standalone', 0);
+            })
+            ->whereNotNull('s.kode_fakultas')
+            ->whereNotNull('s.kode_prodi')
+            ->select('s.id', 's.kode_fakultas', 's.kode_prodi', 'v.nama_fak_prod_unit', 'v.jenjang', 'v.type')
+            ->orderBy('v.jenjang')
+            ->orderBy('v.nama_fak_prod_unit')
+            ->get()
+            ->filter(function ($u) {
+                return strtolower(trim($u->type ?? '')) === 'prodi'
+                    && trim((string)($u->kode_fakultas ?? '')) !== ''
+                    && trim((string)($u->kode_prodi ?? '')) !== '';
+            })
+            ->values();
+
+        if ($activeProdis->isEmpty()) {
+            $this->line('Tidak ada prodi aktif di v_fakultas_unit untuk sinkronisasi IKU 1.');
+            return;
+        }
+
         foreach ($targetYears as $tahun) {
             $this->info("=== Memproses Sinkronisasi SIMAK IKU 1 Tahun {$tahun} ===");
 
@@ -43,25 +87,6 @@ class SyncSimakIku1Command extends Command
                 $yearFolderId = $driveService->findFolder((string)$tahun);
             }
 
-            // Find all assigned IKU 1 indicators for this year across ALL units
-            $iku1Indicators = DB::table('penugasan_target')
-                ->join('master_indikator', 'penugasan_target.id_indikator', '=', 'master_indikator.id')
-                ->where('penugasan_target.tahun', $tahun)
-                ->where(function($q) {
-                    $q->where('master_indikator.iku', 'IKU 1')
-                      ->orWhere('master_indikator.iku', 'LIKE', 'IKU 1 -%')
-                      ->orWhere('master_indikator.iku', 'LIKE', 'Sub IKU 1%')
-                      ->orWhere('master_indikator.id', 1);
-                })
-                ->whereNull('penugasan_target.deleted_at')
-                ->distinct()
-                ->pluck('master_indikator.id');
-
-            if ($iku1Indicators->isEmpty()) {
-                $this->line("Tidak ada penugasan IKU 1 untuk tahun {$tahun}.");
-                continue;
-            }
-
             foreach ($triwulanCutOffs as $tw => $dateSuffix) {
                 $cutOffDate = $tahun . $dateSuffix;
                 $twFolderId = (!$skipDrive && $yearFolderId) ? $driveService->findFolder($tw, $yearFolderId) : null;
@@ -69,9 +94,16 @@ class SyncSimakIku1Command extends Command
                 // Semester Ajar Kampus: TW1 & TW2 = Genap tahun sebelumnya ((tahun - 1) . '2'), TW3 & TW4 = Ganjil tahun berjalan (tahun . '1')
                 $targetTahunId = in_array($tw, ['TW1', 'TW2']) ? (($tahun - 1) . '2') : ($tahun . '1');
 
-                foreach ($iku1Indicators as $indId) {
-                    $indObj = DB::table('master_indikator')->where('id', $indId)->first();
-                    $indikatorName = $indObj ? trim($indObj->iku) : 'IKU 1';
+                foreach ($iku1Indicators as $indObj) {
+                    $indId = $indObj->id;
+                    $indikatorName = trim($indObj->nama ?: 'IKU 1');
+
+                    $targetJenjang = $this->resolveIndicatorJenjang($indObj);
+                    $targetUnits = $targetJenjang
+                        ? $activeProdis->filter(fn ($u) => $this->getUnitJenjang($u) === $targetJenjang)->values()
+                        : $activeProdis;
+
+                    if ($targetUnits->isEmpty()) continue;
 
                     $indFolderId = null;
                     if (!$skipDrive && $twFolderId) {
@@ -80,15 +112,6 @@ class SyncSimakIku1Command extends Command
                             $indFolderId = $driveService->createFolder($indikatorName, $twFolderId);
                         }
                     }
-
-                    // Get all assigned units for this indicator and year
-                    $assignedPenugasan = DB::table('penugasan_target')
-                        ->where('id_indikator', $indId)
-                        ->where('tahun', $tahun)
-                        ->whereNull('deleted_at')
-                        ->get();
-
-                    if ($assignedPenugasan->isEmpty()) continue;
 
                     $indicatorTotalMhs = 0;
                     $indicatorTotalLulusTepat = 0;
@@ -131,12 +154,11 @@ class SyncSimakIku1Command extends Command
                         'tidak tepat waktu'
                     ];
 
-                    foreach ($assignedPenugasan as $penugasan) {
-                        $unitId = $penugasan->fakultas_unit;
-                        $vUnit = DB::table('v_fakultas_unit')->where('id', $unitId)->first();
-                        $sijamuUnit = DB::table('sijamu_fakultas_unit')->where('id', $unitId)->first();
+                    foreach ($targetUnits as $vUnit) {
+                        $unitId = $vUnit->id;
+                        $sijamuUnit = $vUnit;
 
-                        if (!$sijamuUnit || empty($sijamuUnit->kode_fakultas)) continue;
+                        if (empty($sijamuUnit->kode_fakultas)) continue;
 
                         $unitName = trim($vUnit->nama_fak_prod_unit ?? "Unit {$unitId}");
                         $this->line(" -> Processing {$indikatorName} ({$tw} - {$targetTahunId}) - {$unitName}...");
@@ -416,6 +438,40 @@ class SyncSimakIku1Command extends Command
         }
 
         $this->info("Sinkronisasi IKU 1 SIMAK selesai. Total record diproses: {$syncedCount}");
+    }
+
+    protected function resolveIndicatorJenjang(object $indicator): ?string
+    {
+        $rawCode = $indicator->nama ?? $indicator->iku ?? '';
+        $code = preg_replace('/\s*-\s*/', ' - ', preg_replace('/\s+/', ' ', strtolower(trim($rawCode))));
+
+        $map = [
+            'iku 1 - a' => 'd1',
+            'iku 1 - b' => 'd2',
+            'iku 1 - c' => 'd3',
+            'iku 1 - d' => 'd4',
+            'iku 1 - e' => 's1',
+            'iku 1 - f' => 's2',
+            'iku 1 - g' => 's3',
+            'iku 1 - h' => 'profesi',
+        ];
+
+        return $map[$code] ?? null;
+    }
+
+    protected function getUnitJenjang(?object $unit): ?string
+    {
+        if (!$unit) {
+            return null;
+        }
+        $j = strtolower(trim($unit->jenjang ?? ''));
+        if (preg_match('/\b(d1|d2|d3|d4|s1|s2|s3|profesi)\b/i', $unit->nama_fak_prod_unit ?? '', $m)) {
+            $j = strtolower($m[1]);
+        }
+        if ($j === '' && ($unit->kode_prodi ?? '') === '85202') {
+            $j = 's1';
+        }
+        return $j !== '' ? $j : null;
     }
 
     protected function getAeeIdeal($jenjang, $namaProdi = '')
