@@ -162,19 +162,28 @@ class CapaianController extends Controller
         }
 
         if ($existing) {
-            // if (in_array($existing->status_validasi, ['DIAJUKAN', 'DIVERIFIKASI', 'DISAHKAN'])) {
-            //     return response()->json(['error' => 'Data sedang diverifikasi atau sudah disahkan dan tidak dapat diedit.'], 422);
-            // }
-
-            DB::table('template_capaian')
-                ->where('id', $existing->id)
-                ->update(array_merge($validated, [
-                    'pembilang' => 0,
-                    'penyebut' => 1,
-                    'status_validasi' => 'DRAFT',
-                    'diinput_oleh' => $user->username,
-                    'updated_at' => now()
-                ]));
+            if (in_array($existing->status_validasi, ['DIAJUKAN', 'DIVERIFIKASI', 'DISAHKAN'])) {
+                // return response()->json(['error' => 'Data sedang diverifikasi atau sudah disahkan dan tidak dapat diedit.'], 422);
+                DB::table('template_capaian')
+                    ->where('id', $existing->id)
+                    ->update(array_merge($validated, [
+                        'pembilang' => 0,
+                        'penyebut' => 1,
+                        // 'status_validasi' => 'DRAFT',
+                        'diinput_oleh' => $user->username,
+                        'updated_at' => now()
+                    ]));
+            } else{
+                DB::table('template_capaian')
+                    ->where('id', $existing->id)
+                    ->update(array_merge($validated, [
+                        'pembilang' => 0,
+                        'penyebut' => 1,
+                        'status_validasi' => 'DRAFT',
+                        'diinput_oleh' => $user->username,
+                        'updated_at' => now()
+                    ]));
+            }
             
             $id = $existing->id;
         } else {
