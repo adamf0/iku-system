@@ -162,9 +162,9 @@ class CapaianController extends Controller
         }
 
         if ($existing) {
-            if (in_array($existing->status_validasi, ['DIAJUKAN', 'DIVERIFIKASI', 'DISAHKAN'])) {
-                return response()->json(['error' => 'Data sedang diverifikasi atau sudah disahkan dan tidak dapat diedit.'], 422);
-            }
+            // if (in_array($existing->status_validasi, ['DIAJUKAN', 'DIVERIFIKASI', 'DISAHKAN'])) {
+            //     return response()->json(['error' => 'Data sedang diverifikasi atau sudah disahkan dan tidak dapat diedit.'], 422);
+            // }
 
             DB::table('template_capaian')
                 ->where('id', $existing->id)
