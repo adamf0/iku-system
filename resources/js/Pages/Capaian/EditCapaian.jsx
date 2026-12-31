@@ -760,7 +760,7 @@ export default function EditCapaian() {
                                                     <div className="flex justify-center gap-2">
                                                         <button 
                                                             onClick={() => handleEditFromTable(c)}
-                                                            disabled={['DIAJUKAN', 'DIVERIFIKASI', 'DISAHKAN'].includes(c.status_validasi)}
+                                                            // disabled={['DIAJUKAN', 'DIVERIFIKASI', 'DISAHKAN'].includes(c.status_validasi)}
                                                             className="bg-[#ebedf8] text-[#005bb1] px-3 py-1 rounded text-[10px] font-bold hover:bg-[#d6e3ff] transition-all disabled:opacity-50 disabled:cursor-not-allowed uppercase"
                                                         >
                                                             {c.status_validasi === 'BELUM DIISI' ? 'Input' : 'Edit'}
